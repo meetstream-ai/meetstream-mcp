@@ -1,6 +1,6 @@
 # MeetStream MCP Server
 
-**Give Claude - or any MCP-compatible client - direct access to the MeetStream meeting-bot API.** The server authenticates to MeetStream with your API key and exposes the full bot lifecycle (create, record, transcribe, summarize, interact live, manage calendar auto-join) as 19 callable tools.
+**Give Claude - or any MCP-compatible client - direct access to the MeetStream meeting-bot API.** The server authenticates to MeetStream with your API key and exposes the full bot lifecycle (create, record, transcribe, summarize, interact live, manage calendar auto-join, read Zoom RTMS sessions) as 22 callable tools.
 
 Two ways to run it:
 
@@ -79,15 +79,15 @@ Ask your client something like *"list my meetstream bots"* - if it returns data 
 
 ---
 
-## Full capability list - 19 tools
+## Full capability list - 22 tools
 
 ### Bot lifecycle
 | Tool | What it does |
 |------|---------------|
 | `create_bot` | Sends (or schedules, via `join_at`) a bot to a Zoom / Google Meet / Microsoft Teams meeting. Audio only by default; `record_video` turns video on and records it in speaker view unless `video_layout: "grid_view"` is asked for, and per-participant video stays off unless requested. Configurable: transcription provider + language, `callback_url` for webhooks, video recording, per-participant audio/video streams, MIA conversational agent, signed-in joins (`google_login_domain` / `teams_login_domain`, optional `sign_in_email` / `strict_email`, for domains already registered on your account), authenticated Zoom joins (`zoom_zak_url` / `zoom_obf_url`), custom attributes, retention window, idempotency key (safe retries - a repeat call returns the original bot, never a duplicate). Returns `bot_id` and `transcript_id` (when a provider is set). |
-| `list_bots` | Lists every bot on the account (paginated). |
+| `list_bots` | Lists every bot on the account (paginated). Zoom RTMS sessions appear here with platform `ZoomRTMS`. |
 | `get_bot_status` | Current lifecycle status - one of `Joining`, `InWaitingRoom`, `InMeeting`, `Recording`, `Leaving`, `Stopped`, `NotAllowed`, `Denied`, `Error`, `Done`. |
-| `get_bot_detail` | Full session metadata: platform, timings, status timeline, the canonical `transcript_id`, `caption_file` (for the `meeting_captions` provider), and the original request payload. |
+| `get_bot_detail` | Full session metadata: platform, timings, status timeline, the canonical `transcript_id`, `caption_file` (for the `meeting_captions` provider), and the original request payload. Platform `ZoomRTMS` marks a botless Zoom RTMS session; its meeting link is a synthetic `zoom-rtms://` URI, not a joinable URL. |
 | `get_bot_summary` | MeetStream's built-in AI meeting summary - no external LLM call needed. |
 | `remove_bot` | Makes the bot leave an active meeting immediately. Recorded data is **kept**. |
 | `delete_bot_data` | **Permanently** deletes a bot's audio, video, and transcripts. Requires `confirm: true` - only call this when the user has explicitly asked to delete data. Irreversible. |
@@ -112,6 +112,17 @@ Ask your client something like *"list my meetstream bots"* - if it returns data 
 |------|---------------|
 | `send_chat_message` | Posts a chat message into the live meeting through the bot. |
 | `send_image` | Displays an image or GIF as the bot's video frame. `img_url` must be publicly accessible (no base64). |
+
+Both return `400 unsupported_on_zoom_rtms` for Zoom RTMS sessions, which are receive-only.
+
+### Zoom RTMS (botless Zoom)
+Zoom Realtime Media Streams lets a Zoom app stream a meeting's audio, video, screen share and Zoom's live transcript to MeetStream with no bot in the meeting. Each session is stored as a bot with platform `ZoomRTMS`, so the bot tools above work for it too: `get_transcript`, `get_media_urls`, `get_participants`, `get_speaker_timeline`, and `remove_bot` to stop it.
+
+| Tool | What it does |
+|------|---------------|
+| `list_zoom_apps` | Lists the Zoom apps registered for RTMS: id, label, `client_id`, `kind`, `webhook_url` (paste into the Zoom app's Event Subscription) and the `rtms` defaults. Secrets are never returned. Registering an app takes its Zoom client secret, so it is done in the dashboard or with `meetstream zoom-apps create` in the [CLI](https://github.com/meetstream-ai/meetstream-cli), not through this server. |
+| `get_rtms_session` | The RTMS session view: status, status timeline, Zoom meeting ids, and `recordings[].media_shortcuts` with presigned download URLs for mixed audio, transcript, participant events and (when recorded) video. 404 for normal bots. |
+| `leave_rtms_session` | Stops a live RTMS session now. Same effect as `remove_bot`; recorded data is kept. |
 
 ### Calendar
 | Tool | What it does |

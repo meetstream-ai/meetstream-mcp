@@ -3,7 +3,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { track } from './telemetry.js';
 import { z } from 'zod';
-import { MeetStreamClient, buildCreateBotPayload } from './api.js';
+import { MeetStreamClient, buildCreateBotPayload, redactZoomApps } from './api.js';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -85,7 +85,7 @@ export function createServer({ apiKey = process.env.MEETSTREAM_API_KEY, fetchImp
   // ── Bot lifecycle ─────────────────────────────────────────────────────
   server.registerTool('create_bot', {
     title: 'Create a meeting bot',
-    description: 'Send a MeetStream bot to a Zoom / Google Meet / Microsoft Teams meeting (or schedule it with join_at). Returns bot_id and (when a transcription provider is set) transcript_id. Set callback_url to receive lifecycle webhooks.',
+    description: 'Send a MeetStream bot to a Zoom / Google Meet / Microsoft Teams meeting (or schedule it with join_at). Returns bot_id and (when a transcription provider is set) transcript_id. Set callback_url to receive lifecycle webhooks. Zoom RTMS (botless) sessions are not created here: they start from a registered Zoom app (see list_zoom_apps).',
     inputSchema: {
       meeting_link: z.string().describe('Full meeting URL (Zoom, Google Meet, or Teams)'),
       bot_name: z.string().optional().describe('Display name in the meeting (default "MeetStream Bot")'),
@@ -130,7 +130,7 @@ export function createServer({ apiKey = process.env.MEETSTREAM_API_KEY, fetchImp
 
   server.registerTool('list_bots', {
     title: 'List bots',
-    description: 'List all bots on the account (paginated: bots[], hasNextPage, nextCursor).',
+    description: 'List all bots on the account (paginated: bots[], hasNextPage, nextCursor). Includes Zoom RTMS sessions, which have platform "ZoomRTMS" (botless Zoom recordings; see get_rtms_session).',
     inputSchema: {},
     annotations: { readOnlyHint: true },
   }, run(async () => (await client().listBots()).data));
@@ -144,7 +144,7 @@ export function createServer({ apiKey = process.env.MEETSTREAM_API_KEY, fetchImp
 
   server.registerTool('get_bot_detail', {
     title: 'Get bot detail',
-    description: 'Full session metadata: platform, duration, timings, status timeline, transcript_id (canonical source), caption_file (for meeting_captions provider), original request payload.',
+    description: 'Full session metadata: platform, duration, timings, status timeline, transcript_id (canonical source), caption_file (for meeting_captions provider), original request payload. platform "ZoomRTMS" marks a botless Zoom RTMS session: its meeting link is a synthetic zoom-rtms:// URI, not a joinable URL, and get_rtms_session gives its media download URLs.',
     inputSchema: { bot_id: z.string() },
     annotations: { readOnlyHint: true },
   }, run(async (a) => (await client().botDetail(a.bot_id)).data));
@@ -158,7 +158,7 @@ export function createServer({ apiKey = process.env.MEETSTREAM_API_KEY, fetchImp
 
   server.registerTool('remove_bot', {
     title: 'Remove bot from meeting',
-    description: 'Make the bot leave an active meeting now. Recorded data is kept.',
+    description: 'Make the bot leave an active meeting now. Recorded data is kept. Also stops a live Zoom RTMS session.',
     inputSchema: { bot_id: z.string() },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, run(async (a) => (await client().removeBot(a.bot_id)).data));
@@ -240,7 +240,7 @@ export function createServer({ apiKey = process.env.MEETSTREAM_API_KEY, fetchImp
 
   server.registerTool('get_chats', {
     title: 'Get in-meeting chat',
-    description: 'Chat messages captured during the meeting.',
+    description: 'Chat messages captured during the meeting. Always empty for Zoom RTMS sessions (no RTMS chat capture yet).',
     inputSchema: { bot_id: z.string() },
     annotations: { readOnlyHint: true },
   }, run(async (a) => (await client().chats(a.bot_id)).data));
@@ -255,17 +255,39 @@ export function createServer({ apiKey = process.env.MEETSTREAM_API_KEY, fetchImp
   // ── Live-meeting interaction ──────────────────────────────────────────
   server.registerTool('send_chat_message', {
     title: 'Send chat message into the meeting',
-    description: 'Post a chat message into the live meeting through the bot.',
+    description: 'Post a chat message into the live meeting through the bot. Not supported for Zoom RTMS sessions (platform ZoomRTMS is receive-only; the API returns 400 unsupported_on_zoom_rtms).',
     inputSchema: { bot_id: z.string(), message: z.string() },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, run(async (a) => (await client().sendMessage(a.bot_id, a.message)).data));
 
   server.registerTool('send_image', {
     title: 'Show an image in the meeting',
-    description: 'Display an image/GIF as the bot\'s video frame. img_url must be PUBLIC.',
+    description: 'Display an image/GIF as the bot\'s video frame. img_url must be PUBLIC. Not supported for Zoom RTMS sessions (the API returns 400 unsupported_on_zoom_rtms).',
     inputSchema: { bot_id: z.string(), img_url: z.string(), display_duration_seconds: z.number().int().optional() },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, run(async (a) => (await client().sendImage(a.bot_id, a.img_url, a.display_duration_seconds)).data));
+
+  // ── Zoom RTMS (botless Zoom) ──────────────────────────────────────────
+  server.registerTool('list_zoom_apps', {
+    title: 'List Zoom apps for RTMS',
+    description: 'Zoom apps registered for Zoom RTMS (botless Zoom recording): zoom_oauth_app_id, label, client_id, kind, webhook_url and rtms defaults (enabled, callback_url, transcript provider, video). webhook_url is the Event Subscription endpoint to paste into the Zoom app (events: RTMS started, RTMS stopped). Secrets are never returned. Registering an app needs its Zoom client secret, so do that in the dashboard or with `meetstream zoom-apps create`, not here.',
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, run(async () => redactZoomApps((await client().listZoomApps()).data)));
+
+  server.registerTool('get_rtms_session', {
+    title: 'Get Zoom RTMS session',
+    description: 'Session view for a Zoom RTMS bot (platform ZoomRTMS): status, status_changes timeline, zoom_rtms ids, custom_attributes (zoom_oauth_app_id, zoom_meeting_id), recordings[].media_shortcuts with presigned download_url for audio_mixed, transcript, participant_events and video_mixed (only when video was recorded), transcripts[] and links. Returns 404 for normal bots. The bot_id read tools (get_transcript, get_media_urls, get_participants) also work on RTMS sessions.',
+    inputSchema: { bot_id: z.string().describe('The RTMS session id (same as its bot_id)') },
+    annotations: { readOnlyHint: true },
+  }, run(async (a) => (await client().rtmsSession(a.bot_id)).data));
+
+  server.registerTool('leave_rtms_session', {
+    title: 'Stop a Zoom RTMS session',
+    description: 'Stop recording a live Zoom RTMS session now (same effect as remove_bot). Recorded data is kept and post-call processing runs. On a finished session it returns 200 and changes nothing.',
+    inputSchema: { bot_id: z.string().describe('The RTMS session id (same as its bot_id)') },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, run(async (a) => (await client().leaveRtmsSession(a.bot_id)).data));
 
   // ── Calendar ──────────────────────────────────────────────────────────
   server.registerTool('list_calendar_events', {

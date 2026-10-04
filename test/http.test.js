@@ -57,7 +57,7 @@ test('POST /mcp without an API key returns 401 with guidance', async () => {
   });
 });
 
-test('POST /mcp with a Bearer key initializes and lists all 19 tools', async () => {
+test('POST /mcp with a Bearer key initializes and lists all 22 tools', async () => {
   await withServer(async (base) => {
     const init = await fetch(`${base}/mcp`, {
       method: 'POST',
@@ -76,7 +76,7 @@ test('POST /mcp with a Bearer key initializes and lists all 19 tools', async () 
     assert.equal(list.status, 200);
     const listBody = await readMcpResponse(list);
     const names = listBody.result.tools.map((t) => t.name);
-    assert.equal(names.length, 19);
+    assert.equal(names.length, 22);
     assert.ok(names.includes('create_bot'));
     assert.ok(names.includes('webhook_events_guide'));
   });

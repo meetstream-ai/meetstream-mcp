@@ -55,11 +55,13 @@ test('stdio server: initialize, tools/list, and a no-network tools/call', async 
     const names = list.result.tools.map((t) => t.name).sort();
     const expected = [
       'create_bot', 'delete_bot_data', 'get_bot_detail', 'get_bot_status', 'get_bot_summary',
-      'get_chats', 'get_media_urls', 'get_participants', 'get_speaker_timeline', 'get_transcript',
-      'list_bots', 'list_calendar_events', 'list_transcriptions', 'remove_bot',
-      'schedule_calendar_bot', 'send_chat_message', 'send_image', 'transcribe_audio', 'webhook_events_guide',
+      'get_chats', 'get_media_urls', 'get_participants', 'get_rtms_session', 'get_speaker_timeline',
+      'get_transcript', 'leave_rtms_session', 'list_bots', 'list_calendar_events', 'list_transcriptions',
+      'list_zoom_apps', 'remove_bot', 'schedule_calendar_bot', 'send_chat_message', 'send_image',
+      'transcribe_audio', 'webhook_events_guide',
     ];
     for (const e of expected) assert.ok(names.includes(e), `missing tool: ${e}`);
+    assert.equal(names.length, expected.length, `unexpected tools: ${names.filter((n) => !expected.includes(n))}`);
 
     const text = call.result.content[0].text;
     assert.match(text, /"event" key/);

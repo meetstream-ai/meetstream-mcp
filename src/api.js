@@ -165,6 +165,26 @@ export class MeetStreamClient {
   miaCreate(config) { return this.request('POST', '/mia', { body: config }); }
   miaUpdate(config) { return this.request('PUT', '/mia', { body: config }); }
   miaDelete(agentConfigId) { return this.request('DELETE', '/mia', { query: { agent_config_id: agentConfigId } }); }
+
+  // ── Zoom RTMS (botless Zoom sessions, stored as bots with platform "ZoomRTMS") ──
+  // Registering a Zoom app needs its client secret, so this server only reads apps.
+  listZoomApps() { return this.request('GET', '/zoom/oauth/apps'); }
+  rtmsSession(botId) { return this.request('GET', `/meeting_direct_connect/${encodeURIComponent(botId)}`); }
+  leaveRtmsSession(botId) { return this.request('POST', `/meeting_direct_connect/${encodeURIComponent(botId)}/leave`); }
+}
+
+const ZOOM_APP_SECRET_KEYS = ['client_secret', 'webhook_secret', 'secret_token'];
+
+/** Drop Zoom app credentials from an API response. The API never returns them; this is a guard. */
+export function redactZoomApps(data) {
+  const strip = (app) => {
+    if (!app || typeof app !== 'object') return app;
+    const out = { ...app };
+    for (const k of ZOOM_APP_SECRET_KEYS) delete out[k];
+    return out;
+  };
+  if (Array.isArray(data?.apps)) return { ...data, apps: data.apps.map(strip) };
+  return strip(data);
 }
 
 /** Build a create_bot payload from CLI-ish options, applying safe defaults. */
