@@ -131,7 +131,7 @@ Ask your client something like *"list my meetstream bots"* - if it returns data 
 
 ## Then just ask
 
-> "Join my standup at https://meet.google.com/abc-defg-hij, record it with MeetStream transcription, and give me the transcript when it's done."
+> "Join my standup at https://meet.google.com/qhv-rnzw-ktp, record it with MeetStream transcription, and give me the transcript when it's done."
 
 > "List my bots from today and give me the transcript of the 3pm customer call."
 
