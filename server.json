@@ -3,7 +3,7 @@
   "name": "io.github.meetstream-ai/meetstream-mcp",
   "title": "MeetStream",
   "description": "Bots for Zoom, Google Meet and Teams calls: recordings, live transcripts, chat and voice agents.",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "websiteUrl": "https://docs.meetstream.ai/build-with-ai/meetstream-mcp-server",
   "icons": [
     {
