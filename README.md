@@ -166,7 +166,7 @@ When your client connects, the server tells the model how MeetStream is meant to
 | `list_bots` | Lists every bot on the account (paginated). |
 | `get_bot_status` | Current lifecycle status - one of `Joining`, `InWaitingRoom`, `InMeeting`, `Recording`, `Leaving`, `Stopped`, `NotAllowed`, `Denied`, `Error`, `Done`. |
 | `get_bot_detail` | Full session metadata: platform, timings, status timeline, the canonical `transcript_id`, `caption_file` (for the `meeting_captions` provider), and the original request payload. |
-| `get_bot_summary` | Deprecated. MeetStream has no built-in meeting summary, and this tool only says so (it makes no API call). To summarize a meeting, call `get_transcript` with `wait: true` and write the summary from its segments. |
+| `get_bot_summary` | Returns the bot's transcript segments for the model to summarize (MeetStream has no built-in summary, so `summary` is `null`). If the transcript is not ready yet it returns `ready: false` and says what to do next. |
 | `remove_bot` | Makes the bot leave an active meeting immediately. Recorded data is **kept**. |
 | `get_stop_status` | Progress of a stop request (requested, acknowledged, stopped, force-stopped or failed) without stopping the bot again. |
 | `delete_bot_data` | **Permanently** deletes a bot's audio, video, and transcripts. Requires `confirm: true` - only call this when the user has explicitly asked to delete data. Irreversible. |
@@ -211,8 +211,8 @@ Key values are never returned by these tools. Use MeetStream's inbuilt keys or k
 ### Calendar
 | Tool | What it does |
 |------|---------------|
-| `list_calendar_events` | Upcoming events from a connected Google Calendar. (Connecting a calendar - `POST /calendar/create_calendar` with OAuth credentials - is a one-time setup usually done with the [`meetstream` CLI](https://github.com/meetstream-ai/cli) (`meetstream calendar connect`) or the dashboard.) |
-| `schedule_calendar_bot` | Schedules (`action: "schedule"`) or removes (`"unschedule"`) a bot for a specific calendar event. |
+| `list_calendar_events` | Upcoming events from a connected Google Calendar, one page at a time: `limit` (default 20, max 50), `cursor`, `time_min`, `time_max`. Each event has a `title`; the provider's raw record is left out unless `raw: true`. (Connecting a calendar - `POST /calendar/create_calendar` with OAuth credentials - is a one-time setup usually done with the [`meetstream` CLI](https://github.com/meetstream-ai/cli) (`meetstream calendar connect`) or the dashboard.) |
+| `schedule_calendar_bot` | Schedules (`action: "schedule"`) or removes (`"unschedule"`) a bot for a specific calendar event. Use the event `id` from `list_calendar_events` (it starts with `evt_`). If a bot is already scheduled for the event, the result names that bot and is not an error. |
 | `list_scheduled_bots` | Bots with a future join time (`join_at` bots and calendar bots). |
 | `reschedule_bot` | Changes the join time of a scheduled bot. |
 | `cancel_scheduled_bot` | Cancels a scheduled bot so it never joins. |
@@ -298,6 +298,6 @@ Prefer a terminal? Use the [`meetstream` CLI](https://github.com/meetstream-ai/c
 
 ## Privacy and telemetry
 
-The hosted server records anonymous counts of which tools are called and whether each call succeeded. It never records your API key, OAuth tokens, meeting URLs, transcripts, or any other content. Server logs contain the request path only, never the query string.
+The hosted server records one usage event per tool call: the tool name, whether it succeeded, how long it took, the kind of failure (for example `http_404`), and the client type (for example Claude or Cursor). To count accounts, an event can carry a one-way hash of the account id; the hash cannot be turned back into the account or the key. It never records your API key, OAuth tokens, meeting URLs, transcripts, or any other content. Server logs contain the request path only, never the query string.
 
 MIT © MeetStream.ai
