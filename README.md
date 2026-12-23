@@ -1,4 +1,6 @@
 # MeetStream MCP Server
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-meetstream-ai-meetstream-mcp-4a2eed21/badge.svg)](https://www.tensorblock.co/mcp/servers/github-meetstream-ai-meetstream-mcp-4a2eed21)
+
 
 **Give Claude - or any MCP-compatible client - direct access to the MeetStream meeting-bot API.** Add one URL, sign in, and your assistant can run the full bot lifecycle (create, record, transcribe, interact live, raise and lower the bot's hand, take screenshots, pause recording, manage scheduled and calendar bots, create and test voice agents, check your credit balance) through 37 tools, plus 2 account tools.
 
